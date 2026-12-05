@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeckSmith</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --panel-2: #f0efea; --text: #1c1b19; --muted: #6f6c66;
+  --line: #e3e1da; --accent: #c2410c; --accent-soft: #fdebdf; --ok: #15803d; --ok-soft: #dcfce7;
+  --warn: #b45309; --warn-soft: #fef3c7; --err: #b91c1c; --err-soft: #fee2e2;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
+  --a1: #2563eb; --a2: #9333ea; --a3: #0d9488; --a4: #c2410c; --a5: #db2777;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1f232c; --text: #eceef2; --muted: #9aa1ad;
+    --line: #2a2f3a; --accent: #fb923c; --accent-soft: #3a2416; --ok: #4ade80; --ok-soft: #14301f;
+    --warn: #fbbf24; --warn-soft: #33290f; --err: #f87171; --err-soft: #3a1717;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 24px rgba(0,0,0,.25);
+    --a1: #60a5fa; --a2: #c084fc; --a3: #2dd4bf; --a4: #fb923c; --a5: #f472b6;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 24px;
+  border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff;
+  display: grid; place-items: center; font-weight: 800; }
+header h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+header .sub { color: var(--muted); font-size: 13px; }
+header .spacer { flex: 1; }
+.pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2);
+  color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.pill.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+
+.layout { display: grid; grid-template-columns: 360px 1fr; gap: 20px; padding: 20px 24px;
+  max-width: 1500px; margin: 0 auto; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 16px; } }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: var(--shadow); padding: 18px; }
+.card + .card { margin-top: 16px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  margin: 0 0 12px; font-weight: 600; }
+label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 5px; }
+textarea, input, select { width: 100%; font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; outline: none; }
+textarea { min-height: 86px; resize: vertical; font-size: 15px; }
+textarea:focus, input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.seg { display: flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit;
+  padding: 6px; border-radius: 7px; cursor: pointer; }
+.seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 5px; }
+.btn { width: 100%; margin-top: 18px; border: 0; border-radius: 10px; padding: 12px; font: inherit;
+  font-weight: 700; font-size: 15px; background: var(--accent); color: #fff; cursor: pointer; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+
+.history { list-style: none; margin: 0; padding: 0; }
+.history li { padding: 9px 10px; border-radius: 9px; cursor: pointer; display: flex; gap: 8px;
+  align-items: center; }
+.history li:hover, .history li.active { background: var(--panel-2); }
+.history .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.done { background: var(--ok); } .dot.running { background: var(--accent); animation: pulse 1.2s infinite; }
+.dot.failed, .dot.stopped, .dot.max_steps { background: var(--err); }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* main */
+.empty { text-align: center; padding: 70px 20px; color: var(--muted); }
+.empty h2 { color: var(--text); font-size: 22px; text-transform: none; letter-spacing: -.01em; margin-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px;
+  padding: 7px 13px; cursor: pointer; font: inherit; font-size: 13px; }
+.chip:hover { border-color: var(--accent); }
+
+.titlebar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.titlebar h2 { font-size: 20px; margin: 0; text-transform: none; letter-spacing: -.01em; color: var(--text); }
+.stats { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 16px; }
+.step { text-align: center; font-size: 12px; color: var(--muted); }
+.step .bar { height: 5px; border-radius: 99px; background: var(--panel-2); margin-bottom: 6px; overflow: hidden; }
+.step.done .bar { background: var(--ok); }
+.step.active .bar { background: linear-gradient(90deg, var(--accent) 0%, var(--accent-soft) 50%, var(--accent) 100%);
+  background-size: 200% 100%; animation: slide 1.4s linear infinite; }
+.step.active { color: var(--text); font-weight: 600; }
+.step.done { color: var(--ok); }
+@keyframes slide { to { background-position: -200% 0; } }
+
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; }
+@media (max-width: 1200px) { .grid2 { grid-template-columns: 1fr; } }
+
+.feed { height: 520px; overflow-y: auto; padding-right: 4px; font-size: 13px; }
+.ev { display: flex; gap: 9px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.ev:last-child { border-bottom: 0; }
+.ev .who { flex: none; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px;
+  height: fit-content; margin-top: 1px; color: #fff; }
+.ev .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ev .what small { color: var(--muted); }
+.ev.err .what { color: var(--err); }
+.ev.big .what { font-weight: 600; }
+.ev ol { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+
+.slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.slides img { width: 100%; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in;
+  display: block; aspect-ratio: 16/9; object-fit: cover; background: var(--panel-2); }
+.slides figure { margin: 0; } .slides figcaption { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.placeholder { height: 300px; display: grid; place-items: center; color: var(--muted); text-align: center;
+  border: 1px dashed var(--line); border-radius: 10px; }
+
+.result { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.score { font-size: 26px; font-weight: 800; padding: 6px 14px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); }
+.score.revise { background: var(--warn-soft); color: var(--warn); }
+.result p { flex: 1; min-width: 220px; margin: 0; color: var(--muted); }
+.banner { padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; }
+.banner.err { background: var(--err-soft); color: var(--err); }
+.banner code { background: rgba(0,0,0,.08); padding: 1px 5px; border-radius: 4px; }
+.dl { display: inline-flex; gap: 8px; align-items: center; text-decoration: none; background: var(--accent);
+  color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; }
+
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; place-items: center; z-index: 20; }
+.lightbox.on { display: grid; }
+.lightbox img { max-width: 92vw; max-height: 86vh; border-radius: 10px; }
+.lightbox .nav { position: fixed; top: 50%; transform: translateY(-50%); font-size: 34px; color: #fff;
+  background: rgba(255,255,255,.12); border: 0; width: 52px; height: 52px; border-radius: 50%; cursor: pointer; }
+.lightbox .prev { left: 20px; } .lightbox .next { right: 20px; }
+.lightbox .count { position: fixed; bottom: 22px; color: #ddd; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">D</div>
+  <div><h1>DeckSmith</h1><div class="sub">AI research team → cited slide deck</div></div>
+  <div class="spacer"></div>
+  <span class="pill" id="fcPill">Firecrawl</span>
+</header>
+
+<div class="layout">
+  <aside>
+    <form class="card" id="form">
+      <h2>New deck</h2>
+      <label for="topic">What should the deck be about?</label>
+      <textarea id="topic" placeholder="e.g. The state of solid-state batteries in 2026" required></textarea>
+      <label for="audience">Audience</label>
+      <input id="audience" value="investors" placeholder="e.g. investors, students, engineers">
+      <div class="row">
+        <div><label for="slides">Slides</label><input id="slides" type="number" min="3" max="15" value="6"></div>
+        <div><label for="theme">Theme</label><select id="theme"></select></div>
+      </div>
+      <label>Budget</label>
+      <div class="seg" id="budget">
+        <button type="button" data-v="lite" class="on">Lite</button>
+        <button type="button" data-v="full">Full</button>
+      </div>
+      <div class="hint" id="budgetHint">2 researchers, 1 review. Best for free tiers.</div>
+      <label for="provider">Model provider</label>
+      <select id="provider"></select>
+      <button class="btn" id="go" type="submit">Generate deck</button>
+    </form>
+
+    <div class="card">
+      <h2>Recent decks</h2>
+      <ul class="history" id="history"><li class="t" style="color:var(--muted)">No runs yet</li></ul>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div class="card empty" id="empty">
+      <h2>Type a topic and generate a deck</h2>
+      <div>A planner, parallel researchers, a writer and a critic will build a cited .pptx for you.</div>
+      <div class="chips" id="examples"></div>
+    </div>
+
+    <div id="runView" hidden>
+      <div class="titlebar">
+        <h2 id="runTitle"></h2>
+        <div class="stats">
+          <span class="pill" id="stNotes">0 notes</span>
+          <span class="pill" id="stTime">0:00</span>
+          <span class="pill" id="stProv"></span>
+        </div>
+      </div>
+      <div id="banner"></div>
+      <div class="steps" id="steps"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <h2>Agent activity</h2>
+          <div class="feed" id="feed"></div>
+        </div>
+        <div>
+          <div class="card" id="resultCard" hidden>
+            <h2>Result</h2>
+            <div class="result">
+              <div class="score" id="score"></div>
+              <p id="summary"></p>
+              <a class="dl" id="download" href="#">⬇ Download .pptx</a>
+            </div>
+          </div>
+          <div class="card">
+            <h2 id="slidesTitle">Slides</h2>
+            <div id="slidesBox"><div class="placeholder">Slides appear here once the first draft is rendered.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="lightbox" id="lb">
+  <button class="nav prev" id="lbPrev" aria-label="Previous">‹</button>
+  <img id="lbImg" alt="slide">
+  <button class="nav next" id="lbNext" aria-label="Next">›</button>
+  <div class="count" id="lbCount"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const STEPS = ["Plan", "Research", "Write", "Build", "Review", "Done"];
+const COLORS = ["--a1", "--a2", "--a3", "--a4", "--a5"];
+const agentColor = {};
+let current = null, es = null, timer = null, slideUrls = [], lbIndex = 0, budget = "lite";
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
+function colorFor(agent) {
+  if (agent === "system") return "var(--muted)";
+  if (!(agent in agentColor)) agentColor[agent] = COLORS[Object.keys(agentColor).length % COLORS.length];
+  return `var(${agentColor[agent]})`;
+}
+
+// ── setup ────────────────────────────────────────────────────────────────
+async function init() {
+  const cfg = await (await fetch("/api/config")).json();
+  $("theme").innerHTML = cfg.themes.map(t => `<option>${t}</option>`).join("");
+  $("provider").innerHTML = cfg.providers.map(p =>
+    `<option value="${p.name}" ${p.configured ? "" : "disabled"} ${p.name === cfg.default_provider ? "selected" : ""}>
+      ${p.name}${p.configured ? "" : " (no key)"}</option>`).join("");
+  $("fcPill").textContent = cfg.firecrawl ? "Firecrawl on" : "Firecrawl off";
+  if (cfg.firecrawl) $("fcPill").classList.add("ok");
+  const ex = ["The future of nuclear fusion energy", "How AI agents are changing software engineering",
+              "Solid-state batteries in 2026", "The economics of vertical farming"];
+  $("examples").innerHTML = ex.map(e => `<button class="chip">${esc(e)}</button>`).join("");
+  $("examples").onclick = (e) => { if (e.target.matches(".chip")) { $("topic").value = e.target.textContent; $("topic").focus(); } };
+  $("budget").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    budget = b.dataset.v;
+    [...$("budget").children].forEach(x => x.classList.toggle("on", x === b));
+    $("budgetHint").textContent = budget === "lite" ? "2 researchers, 1 review. Best for free tiers."
+                                                    : "Up to 8 researchers, 2 reviews. Uses more requests.";
+  };
+  loadHistory();
+  const id = new URLSearchParams(location.search).get("run");
+  if (id) openRun(id);
+}
+
+async function loadHistory() {
+  const runs = await (await fetch("/api/runs")).json();
+  if (!runs.length) return;
+  $("history").innerHTML = runs.map(r => `<li data-id="${r.id}" class="${current === r.id ? "active" : ""}">
+      <span class="dot ${esc(r.status)}"></span><span class="t" title="${esc(r.topic)}">${esc(r.topic)}</span>
+      ${r.has_deck ? '<span class="pill">pptx</span>' : ""}</li>`).join("");
+}
+$("history").onclick = (e) => { const li = e.target.closest("li[data-id]"); if (li) openRun(li.dataset.id); };
+
+// ── start a run ──────────────────────────────────────────────────────────
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { topic: $("topic").value.trim(), audience: $("audience").value.trim() || "a general audience",
+                 slides: +$("slides").value, theme: $("theme").value, budget, provider: $("provider").value || null };
+  if (body.topic.length < 3) return;
+  $("go").disabled = true; $("go").textContent = "Starting…";
+  try {
+    const r = await fetch("/api/runs", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.statusText);
+    openRun(data.run_id, body);
+  } catch (err) {
+    alert("Couldn't start: " + err.message);
+    $("go").disabled = false; $("go").textContent = "Generate deck";
+  }
+};
+
+// ── run view ─────────────────────────────────────────────────────────────
+function resetView(title) {
+  $("empty").hidden = true; $("runView").hidden = false;
+  $("runTitle").textContent = title; $("feed").innerHTML = ""; $("banner").innerHTML = "";
+  $("resultCard").hidden = true; $("stNotes").textContent = "0 notes"; $("stProv").textContent = "";
+  setSlides([]); setStep(-1);
+}
+
+async function openRun(id, req) {
+  if (es) { es.close(); es = null; }
+  clearInterval(timer);
+  current = id; history.replaceState(null, "", "?run=" + id);
+  const info = await (await fetch("/api/runs/" + id)).json();
+  resetView(info.topic || req?.topic || "Deck");
+  loadHistory();
+  if (info.status === "running") {
+    $("go").disabled = true; $("go").textContent = "Generating…";
+    stream(id);
+  } else {
+    $("go").disabled = false; $("go").textContent = "Generate deck";
+    $("stNotes").textContent = `${info.notes} notes`;
+    setStep(info.deck_url ? 6 : -1);
+    if (info.slides?.length) setSlides(info.slides);
+    if (info.deck_url) showResult(info.result, info.deck_url);
+    if (info.error) banner(info.error);
+    if (!info.request) addEv("system", `<small>This run was created earlier; live activity isn't available, but the deck and slides are.</small>`);
+  }
+}
+
+function stream(id) {
+  const t0 = Date.now();
+  timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("stTime").textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }, 1000);
+  es = new EventSource(`/api/runs/${id}/events`);
+  es.onmessage = (m) => handle(JSON.parse(m.data));
+  es.onerror = () => { /* the browser reconnects automatically */ };
+}
+
+let notes = 0;
+function handle(ev) {
+  const d = ev.data || {}, a = ev.agent;
+  switch (ev.type) {
+    case "run_started":
+      notes = 0; $("stProv").textContent = d.provider;
+      if (d.started) { /* replay */ }
+      addEv("system", `Started · <b>${esc(d.provider)}</b> · ${esc(d.budget)} budget · ${d.slides} slides for ${esc(d.audience)}`, "big");
+      setStep(0); break;
+    case "plan":
+      addEv(a, `Planned ${d.sub_questions.length} research questions<ol>${d.sub_questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>`, "big");
+      break;
+    case "spawn": setStep(1); addEv(a, `Launched ${d.researchers.length} researchers in parallel`, "big"); break;
+    case "tool_start": {
+      const i = d.input || {};
+      const map = {
+        web_search: () => `🔎 Searching <small>${esc(i.query)}</small>`,
+        web_fetch: () => `📄 Reading <small>${esc(host(i.url))}</small>`,
+        search_arxiv: () => `📚 arXiv <small>${esc(i.query)}</small>`,
+        submit_findings: () => `✅ Handing back findings`,
+        draft_outline: () => { setStep(2); return `✍️ Asking the writer for an outline`; },
+        build_deck: () => { setStep(3); return `🛠 Rendering the deck (${esc(i.theme)})`; },
+        review_deck: () => { setStep(4); return `🧐 Sending the deck to the critic`; },
+        query_notes: () => `🗂 Checking the notebook`,
+      };
+      if (map[d.tool]) addEv(a, map[d.tool]());
+      break;
+    }
+    case "tool_end":
+      if (d.is_error) addEv(a, `⚠️ ${esc(d.tool)} failed <small>${esc(d.output?.message || d.output?.error || "")}</small>`, "err");
+      break;
+    case "note": notes++; $("stNotes").textContent = `${notes} notes`;
+      addEv(a, `📝 <b>n${d.note_id}</b> ${esc(d.claim)} <small>· ${esc(host(d.source_url))}</small>`); break;
+    case "wrap_up": addEv(a, `⏳ ${d.left} turns left, saving and submitting`); break;
+    case "outline": addEv(a, `Outline draft ${d.attempt}: ${d.slides} slides · ${d.issues.length ? `${d.issues.length} issue(s) sent back` : "clean ✓"}`, "big"); break;
+    case "deck": addEv(a, `Rendered <b>${esc(d.path.split("/").pop())}</b> · ${d.slides} slides`, "big"); break;
+    case "slides": setSlides(d.urls, d.version); break;
+    case "critique": addEv(a, `Score <b>${d.score}/10</b> · ${esc(d.verdict)} · ${d.issues} issue(s)`, "big"); break;
+    case "error": addEv(a, `⚠️ ${esc(d.message)}`, "err"); break;
+    case "run_finished": finish(d); break;
+  }
+}
+
+function finish(d) {
+  clearInterval(timer); if (es) { es.close(); es = null; }
+  $("go").disabled = false; $("go").textContent = "Generate deck";
+  if (d.slides?.length) setSlides(d.slides);
+  if (d.status === "done") {
+    setStep(6); showResult(d.result, `/api/runs/${current}/deck`);
+    addEv("system", "Done ✓ Your deck is ready.", "big");
+  } else {
+    banner(d.error || "The run didn't produce a deck.");
+    addEv("system", `Stopped: ${esc(d.status)}`, "err");
+    if (d.result?.deck_path) showResult(d.result, `/api/runs/${current}/deck`);
+  }
+  loadHistory();
+}
+
+function showResult(r, url) {
+  $("resultCard").hidden = false;
+  $("download").href = url;
+  const s = $("score");
+  if (r && r.score != null) { s.textContent = `${r.score}/10`; s.className = "score " + (r.verdict === "pass" ? "" : "revise"); s.hidden = false; }
+  else s.hidden = true;
+  $("summary").textContent = r?.summary || "Deck ready to download.";
+}
+function banner(msg) {
+  $("banner").innerHTML = `<div class="banner err">${esc(msg).replace(/decksmith build (\w+)/, "<code>decksmith build $1</code>")}</div>`;
+}
+function setStep(i) {
+  $("steps").innerHTML = STEPS.map((s, k) => `<div class="step ${k < i ? "done" : k === i ? "active" : ""}"><div class="bar"></div>${s}</div>`).join("");
+}
+function addEv(agent, html, cls = "") {
+  const feed = $("feed"), stick = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 30;
+  const el = document.createElement("div");
+  el.className = "ev " + cls;
+  el.innerHTML = `<span class="who" style="background:${colorFor(agent)}">${esc(agent)}</span><div class="what">${html}</div>`;
+  feed.appendChild(el);
+  if (stick) feed.scrollTop = feed.scrollHeight;
+}
+function setSlides(urls, version) {
+  slideUrls = urls || [];
+  $("slidesTitle").textContent = slideUrls.length ? `Slides (${slideUrls.length})${version ? " · " + version : ""}` : "Slides";
+  $("slidesBox").innerHTML = slideUrls.length
+    ? `<div class="slides">${slideUrls.map((u, i) => `<figure><img src="${u}" data-i="${i}" loading="lazy" alt="Slide ${i+1}"><figcaption>Slide ${i+1}</figcaption></figure>`).join("")}</div>`
+    : `<div class="placeholder">Slides appear here once the first draft is rendered.</div>`;
+}
+
+// ── lightbox ─────────────────────────────────────────────────────────────
+$("slidesBox").onclick = (e) => { if (e.target.matches("img[data-i]")) openLb(+e.target.dataset.i); };
+function openLb(i) { lbIndex = (i + slideUrls.length) % slideUrls.length; $("lbImg").src = slideUrls[lbIndex];
+  $("lbCount").textContent = `${lbIndex + 1} / ${slideUrls.length}`; $("lb").classList.add("on"); }
+$("lbPrev").onclick = (e) => { e.stopPropagation(); openLb(lbIndex - 1); };
+$("lbNext").onclick = (e) => { e.stopPropagation(); openLb(lbIndex + 1); };
+$("lb").onclick = () => $("lb").classList.remove("on");
+document.onkeydown = (e) => {
+  if (!$("lb").classList.contains("on")) return;
+  if (e.key === "Escape") $("lb").classList.remove("on");
+  if (e.key === "ArrowLeft") openLb(lbIndex - 1);
+  if (e.key === "ArrowRight") openLb(lbIndex + 1);
+};
+
+init();
+</script>
+</body>
+</html>
